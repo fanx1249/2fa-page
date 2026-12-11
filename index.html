@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>2FA 验证码</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Ctext x='32' y='42' font-size='26' text-anchor='middle' fill='white' font-family='monospace'%3E2FA%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f6f9;
+    --card: #ffffff;
+    --text: #1a1f26;
+    --muted: #5f6a7a;
+    --border: #e2e6ec;
+    --accent: #2563eb;
+    --accent-text: #ffffff;
+    --accent-soft: #f3f7ff;
+    --code: #0f172a;
+    --danger: #b42318;
+    --meter: #2563eb;
+    --shadow: 0 10px 30px rgba(17, 24, 39, .06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1116;
+      --card: #161b22;
+      --text: #e8ecf2;
+      --muted: #99a3b3;
+      --border: #29313c;
+      --accent: #7aa7ff;
+      --accent-text: #08111f;
+      --accent-soft: #131c2a;
+      --code: #f6f8fc;
+      --danger: #ff9b91;
+      --meter: #7aa7ff;
+      --shadow: 0 10px 30px rgba(0, 0, 0, .28);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans SC", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  .app {
+    width: min(100% - 32px, 560px);
+    margin: 0 auto;
+    padding: 40px 0 32px;
+  }
+  header { margin-bottom: 18px; }
+  h1 {
+    margin: 0;
+    font-size: clamp(22px, 5vw, 26px);
+    font-weight: 700;
+    letter-spacing: -.01em;
+  }
+  .sub {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.65;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px;
+    box-shadow: var(--shadow);
+  }
+  .field-label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  #secret {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 15px;
+  }
+  #secret::placeholder { color: var(--muted); opacity: .75; }
+  #secret:focus, select:focus, input[type="number"]:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-color: transparent;
+  }
+  .hint {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .advanced {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 13px;
+    user-select: none;
+  }
+  summary:hover { color: var(--text); }
+  .params {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .params label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .params select, .params input {
+    width: 100%;
+    padding: 8px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+  }
+  .params :disabled { opacity: .55; cursor: not-allowed; }
+  .code-wrap {
+    margin-top: 20px;
+    padding: 16px 14px 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--accent-soft);
+  }
+  .account {
+    overflow: hidden;
+    margin-bottom: 4px;
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .code {
+    color: var(--code);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: clamp(34px, 9vw, 54px);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .06em;
+    line-height: 1.1;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .meter {
+    overflow: hidden;
+    max-width: 280px;
+    height: 4px;
+    margin: 16px auto 0;
+    border-radius: 999px;
+    background: var(--border);
+  }
+  .meter span {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--meter);
+    transition: width .25s linear, background-color .2s;
+  }
+  .meter span.low { background: var(--danger); }
+  .status {
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  .actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  button {
+    flex: 1;
+    padding: 11px 14px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.05); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.ghost {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+  }
+  button.ghost:hover:not(:disabled) { background: var(--bg); filter: none; }
+  .error {
+    min-height: 18px;
+    margin: 10px 0 0;
+    color: var(--danger);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  footer {
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.7;
+    text-align: center;
+  }
+  footer p { margin: 4px 0; text-wrap: balance; }
+  @media (max-width: 380px) {
+    .app { width: min(100% - 24px, 560px); padding-top: 28px; }
+    .card { padding: 18px; }
+    .params { grid-template-columns: 1fr 1fr; }
+    .params label:last-child { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .meter span { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1>2FA 验证码</h1>
+    <p class="sub">密钥只在浏览器里计算，不上传，不保存。</p>
+  </header>
+
+  <section class="card">
+    <label class="field-label" for="secret">密钥或 otpauth 链接</label>
+    <input id="secret" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="例如 JBSWY3DPEHPK3PXP 或 otpauth://totp/..." aria-describedby="secretHint">
+    <p class="hint" id="secretHint">支持 Base32 密钥，或 TOTP 的 otpauth:// 链接；不会写入本地存储。</p>
+
+    <details class="advanced">
+      <summary>高级参数</summary>
+      <div class="params">
+        <label>算法
+          <select id="algorithm">
+            <option value="SHA1">SHA1</option>
+            <option value="SHA256">SHA256</option>
+            <option value="SHA512">SHA512</option>
+          </select>
+        </label>
+        <label>位数
+          <select id="digits">
+            <option value="6">6 位</option>
+            <option value="8">8 位</option>
+          </select>
+        </label>
+        <label>周期
+          <input id="period" type="number" min="1" max="300" step="1" value="30" inputmode="numeric">
+        </label>
+      </div>
+      <p class="hint" id="uriHint" hidden>参数由 otpauth 链接决定，已锁定。</p>
+    </details>
+
+    <div class="code-wrap">
+      <div class="account" id="account" hidden></div>
+      <div class="code" id="code" aria-live="polite" aria-atomic="true">------</div>
+      <div class="meter" aria-hidden="true"><span id="meter"></span></div>
+      <div class="status" id="status">等待输入</div>
+    </div>
+
+    <div class="actions">
+      <button id="copy" type="button" disabled>复制验证码</button>
+      <button id="clear" type="button" class="ghost">清除</button>
+    </div>
+    <p class="error" id="error" role="alert"></p>
+  </section>
+
+  <footer>
+    <p>支持 TOTP 与 SHA1 / SHA256 / SHA512，6 或 8 位；请确保设备时间准确。</p>
+    <p>重要账号优先用手机验证器，勿在不可信页面输入长期密钥。</p>
+  </footer>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const secretEl = $("secret");
+  const algorithmEl = $("algorithm");
+  const digitsEl = $("digits");
+  const periodEl = $("period");
+  const accountEl = $("account");
+  const codeEl = $("code");
+  const meterEl = $("meter");
+  const statusEl = $("status");
+  const errorEl = $("error");
+  const copyBtn = $("copy");
+  const clearBtn = $("clear");
+  const uriHint = $("uriHint");
+
+  const ALGORITHMS = { SHA1: "SHA-1", SHA256: "SHA-256", SHA512: "SHA-512" };
+  const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const hasCrypto = !!(window.crypto && window.crypto.subtle);
+
+  let state = null;
+  let lastCounter = -1;
+  let lastCode = "";
+  let version = 0;
+  let failed = false;
+  let debounceTimer = 0;
+
+  function base32Decode(input) {
+    const clean = input.toUpperCase().replace(/[\s-]/g, "").replace(/=+$/g, "");
+    if (!clean) throw new Error("请输入密钥");
+    let bits = 0;
+    let value = 0;
+    const bytes = [];
+    for (const ch of clean) {
+      const idx = BASE32.indexOf(ch);
+      if (idx === -1) throw new Error("密钥包含无效字符，只支持 Base32（A-Z, 2-7）");
+      value = (value << 5) | idx;
+      bits += 5;
+      if (bits >= 8) {
+        bytes.push((value >>> (bits - 8)) & 0xff);
+        bits -= 8;
+      }
+    }
+    if (!bytes.length) throw new Error("密钥太短");
+    return new Uint8Array(bytes);
+  }
+
+  function parseInput(raw) {
+    const value = raw.trim();
+    if (!value) throw new Error("");
+    if (/^otpauth:/i.test(value)) {
+      let url;
+      try {
+        url = new URL(value);
+      } catch {
+        throw new Error("otpauth 链接格式不对");
+      }
+      if (url.hostname.toLowerCase() !== "totp") {
+        throw new Error("只支持 TOTP，不支持 HOTP");
+      }
+      const secret = url.searchParams.get("secret");
+      if (!secret) throw new Error("链接里缺少 secret 参数");
+      const algorithm = (url.searchParams.get("algorithm") || "SHA1").toUpperCase();
+      const digits = Number(url.searchParams.get("digits") || 6);
+      const period = Number(url.searchParams.get("period") || 30);
+      let label = "";
+      try {
+        label = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
+      } catch {
+        label = "";
+      }
+      return {
+        secret,
+        algorithm,
+        digits,
+        period,
+        issuer: url.searchParams.get("issuer") || "",
+        label,
+        fromUri: true
+      };
+    }
+    return { secret: value, fromUri: false };
+  }
+
+  function validate(params) {
+    base32Decode(params.secret);
+    if (!(params.algorithm in ALGORITHMS)) {
+      throw new Error("只支持 SHA1、SHA256、SHA512");
+    }
+    if (params.digits !== 6 && params.digits !== 8) {
+      throw new Error("只支持 6 位或 8 位");
+    }
+    if (!Number.isInteger(params.period) || params.period < 1 || params.period > 300) {
+      throw new Error("周期需为 1-300 秒的整数");
+    }
+  }
+
+  async function generateCode(secret, algorithm, digits, counter) {
+    const keyBytes = base32Decode(secret);
+    const key = await crypto.subtle.importKey(
+      "raw",
+      keyBytes,
+      { name: "HMAC", hash: ALGORITHMS[algorithm] },
+      false,
+      ["sign"]
+    );
+    const buf = new ArrayBuffer(8);
+    const view = new DataView(buf);
+    view.setUint32(0, Math.floor(counter / 0x100000000));
+    view.setUint32(4, counter >>> 0);
+    const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, buf));
+    const offset = sig[sig.length - 1] & 0x0f;
+    const bin =
+      ((sig[offset] & 0x7f) << 24) |
+      ((sig[offset + 1] & 0xff) << 16) |
+      ((sig[offset + 2] & 0xff) << 8) |
+      (sig[offset + 3] & 0xff);
+    return (bin % 10 ** digits).toString().padStart(digits, "0");
+  }
+
+  function formatCode(code) {
+    const mid = Math.ceil(code.length / 2);
+    return code.slice(0, mid) + " " + code.slice(mid);
+  }
+
+  function renderCode(code) {
+    failed = false;
+    lastCode = code;
+    codeEl.textContent = formatCode(code);
+    copyBtn.disabled = false;
+  }
+
+  function updateMeter(remaining, period) {
+    const ratio = Math.max(0, Math.min(1, remaining / period));
+    meterEl.style.width = (ratio * 100).toFixed(2) + "%";
+    meterEl.classList.toggle("low", remaining <= 5);
+    statusEl.textContent = remaining <= 5
+      ? "即将更新，剩余 " + Math.ceil(remaining) + " 秒"
+      : "剩余 " + Math.ceil(remaining) + " 秒";
+  }
+
+  function setError(message) {
+    failed = true;
+    errorEl.textContent = message || "";
+    codeEl.textContent = "------";
+    accountEl.hidden = true;
+    copyBtn.disabled = true;
+    lastCode = "";
+    meterEl.style.width = "0%";
+    meterEl.classList.remove("low");
+    statusEl.textContent = "无法生成";
+  }
+
+  function resetView() {
+    state = null;
+    lastCounter = -1;
+    lastCode = "";
+    failed = false;
+    version++;
+    codeEl.textContent = "------";
+    accountEl.hidden = true;
+    accountEl.textContent = "";
+    copyBtn.disabled = true;
+    meterEl.style.width = "0%";
+    meterEl.classList.remove("low");
+    statusEl.textContent = "等待输入";
+    errorEl.textContent = "";
+    uriHint.hidden = true;
+    algorithmEl.value = "SHA1";
+    digitsEl.value = "6";
+    periodEl.value = "30";
+    algorithmEl.disabled = false;
+    digitsEl.disabled = false;
+    periodEl.disabled = false;
+  }
+
+  function tick() {
+    if (!state || !hasCrypto) return;
+    const now = Date.now();
+    const counter = Math.floor(now / 1000 / state.period);
+    const remaining = state.period - (now / 1000) % state.period;
+    if (!failed) updateMeter(remaining, state.period);
+    if (counter === lastCounter) return;
+    lastCounter = counter;
+    const currentVersion = version;
+    generateCode(state.secret, state.algorithm, state.digits, counter)
+      .then((code) => {
+        if (currentVersion !== version || counter !== lastCounter) return;
+        failed = false;
+        errorEl.textContent = "";
+        renderCode(code);
+      })
+      .catch((err) => {
+        if (currentVersion !== version) return;
+        setError(err && err.message ? err.message : "生成失败");
+      });
+  }
+
+  function applyParams(params) {
+    if (params.fromUri) {
+      if (!(params.algorithm in ALGORITHMS)) throw new Error("链接里的算法不支持");
+      if (params.digits !== 6 && params.digits !== 8) throw new Error("链接里的位数不支持");
+      if (!Number.isInteger(params.period) || params.period < 1 || params.period > 300) {
+        throw new Error("链接里的周期不支持");
+      }
+      algorithmEl.value = params.algorithm;
+      digitsEl.value = String(params.digits);
+      periodEl.value = String(params.period);
+      algorithmEl.disabled = true;
+      digitsEl.disabled = true;
+      periodEl.disabled = true;
+      uriHint.hidden = false;
+      const who = [params.issuer, params.label].filter(Boolean).join(" · ");
+      accountEl.textContent = who;
+      accountEl.hidden = !who;
+    } else {
+      if (algorithmEl.disabled) {
+        algorithmEl.value = "SHA1";
+        digitsEl.value = "6";
+        periodEl.value = "30";
+      }
+      algorithmEl.disabled = false;
+      digitsEl.disabled = false;
+      periodEl.disabled = false;
+      uriHint.hidden = true;
+      accountEl.hidden = true;
+      accountEl.textContent = "";
+    }
+
+    const merged = {
+      secret: params.secret,
+      algorithm: algorithmEl.value,
+      digits: Number(digitsEl.value),
+      period: Number(periodEl.value)
+    };
+    validate(merged);
+    return merged;
+  }
+
+  function refresh() {
+    if (!hasCrypto) {
+      setError("当前页面不是 HTTPS，浏览器不允许本地加密计算；请用 HTTPS 或 localhost 访问");
+      return;
+    }
+    const raw = secretEl.value;
+    if (!raw.trim()) {
+      resetView();
+      return;
+    }
+    try {
+      const parsed = parseInput(raw);
+      const nextState = applyParams(parsed);
+      state = nextState;
+      lastCounter = -1;
+      lastCode = "";
+      failed = false;
+      version++;
+      errorEl.textContent = "";
+      tick();
+    } catch (err) {
+      state = null;
+      lastCounter = -1;
+      version++;
+      setError(err && err.message ? err.message : "输入无法解析");
+    }
+  }
+
+  function scheduleRefresh() {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(refresh, 220);
+  }
+
+  async function copyCode() {
+    if (!lastCode) return;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(lastCode);
+      copied = true;
+    } catch {}
+    if (!copied) {
+      const ta = document.createElement("textarea");
+      ta.value = lastCode;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      try {
+        ta.select();
+        copied = document.execCommand("copy");
+      } catch {
+        copied = false;
+      } finally {
+        ta.remove();
+      }
+    }
+    if (!copied) {
+      errorEl.textContent = "复制失败，请手动选择验证码";
+      return;
+    }
+    copyBtn.textContent = "已复制";
+    copyBtn.disabled = true;
+    setTimeout(() => {
+      copyBtn.textContent = "复制验证码";
+      copyBtn.disabled = !lastCode;
+    }, 1200);
+  }
+
+  secretEl.addEventListener("input", scheduleRefresh);
+  algorithmEl.addEventListener("change", refresh);
+  digitsEl.addEventListener("change", refresh);
+  periodEl.addEventListener("change", refresh);
+  copyBtn.addEventListener("click", copyCode);
+  clearBtn.addEventListener("click", () => {
+    secretEl.value = "";
+    resetView();
+    secretEl.focus();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      lastCounter = -1;
+      tick();
+    }
+  });
+
+  if (hasCrypto) {
+    setInterval(tick, 250);
+    refresh();
+  } else {
+    setError("当前页面不是 HTTPS，浏览器不允许本地加密计算；请用 HTTPS 或 localhost 访问");
+  }
+})();
+</script>
+</body>
+</html>
